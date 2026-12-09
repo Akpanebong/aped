@@ -3,11 +3,26 @@
 from django.db import migrations
 
 
-def delete_legacy_table_if_present(apps, schema_editor):
-    LegacyStaffProfile = apps.get_model("account", "LegacyStaffProfile")
-    table_name = LegacyStaffProfile._meta.db_table
-    if table_name in schema_editor.connection.introspection.table_names():
-        schema_editor.delete_model(LegacyStaffProfile)
+class RemoveLegacyStaffProfileIfPresent(migrations.operations.base.Operation):
+    reduces_to_sql = False
+    reversible = True
+
+    def state_forwards(self, app_label, state):
+        state.models.pop((app_label, "legacystaffprofile"), None)
+
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        model_key = (app_label, "legacystaffprofile")
+        if model_key not in from_state.models:
+            return
+        model = from_state.apps.get_model(app_label, "LegacyStaffProfile")
+        if model._meta.db_table in schema_editor.connection.introspection.table_names():
+            schema_editor.delete_model(model)
+
+    def database_backwards(self, app_label, schema_editor, from_state, to_state):
+        return
+
+    def describe(self):
+        return "Remove LegacyStaffProfile if present"
 
 
 class Migration(migrations.Migration):
@@ -16,11 +31,4 @@ class Migration(migrations.Migration):
         ('account', '0010_remove_legacy_staff_state'),
     ]
 
-    operations = [
-        migrations.SeparateDatabaseAndState(
-            database_operations=[
-                migrations.RunPython(delete_legacy_table_if_present, migrations.RunPython.noop),
-            ],
-            state_operations=[migrations.DeleteModel(name="LegacyStaffProfile")],
-        ),
-    ]
+    operations = [RemoveLegacyStaffProfileIfPresent()]
