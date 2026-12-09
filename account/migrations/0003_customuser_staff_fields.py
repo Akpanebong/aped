@@ -37,5 +37,4 @@ class Migration(migrations.Migration):
         migrations.AddField(model_name="staffprofile", name="phone", field=models.CharField(blank=True, max_length=40)),
         migrations.AddField(model_name="staffprofile", name="location", field=models.CharField(blank=True, max_length=160)),
         migrations.RunPython(copy_staff_profiles, migrations.RunPython.noop),
-        migrations.DeleteModel(name="LegacyStaffProfile"),
     ]
