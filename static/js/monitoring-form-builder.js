@@ -57,7 +57,6 @@ document.addEventListener('DOMContentLoaded', () => {
         ['vsla_meeting_attendance', 'VSLA meeting attendance'],
         ['vsla_savings_transaction', 'VSLA savings transactions'],
         ['vsla_loan', 'VSLA loans'],
-        ['vsla_loan_repayment', 'VSLA loan repayments'],
         ['vsla_social_fund_transaction', 'VSLA social fund transactions'],
         ['vsla_challenge_story', 'VSLA challenge and success stories']
     ];

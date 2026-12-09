@@ -2,462 +2,99 @@
 {% load humanize %}
 
 {% block vsla_content %}
-
-<div class="page-intro d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+<div class="page-intro d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
     <div>
-        <span class="badge text-bg-light mb-2">
-            {{ loan.loan_no }}
-        </span>
-
-        <h2 class="h3 fw-bold mb-1">
-            Loan application
-        </h2>
-
-        <p class="text-muted mb-0">
-            {{ loan.member.full_name }}
-            <span class="mx-1">·</span>
-            {{ loan.group.name }}
-            <span class="mx-1">·</span>
-            {{ loan.application_date|date:"d M Y" }}
-        </p>
+        <span class="badge text-bg-light mb-2">{{ loan.loan_no }}</span>
+        <h2 class="h3 fw-bold mb-1">Captured loan record</h2>
+        <p class="text-muted mb-0">{{ loan.member.full_name }} · {{ loan.group.name }}</p>
     </div>
-
-    <span class="status-pill status-{{ loan.status }} badge text-bg-light mb-2">
-        {{ loan.get_status_display }}
-    </span>
+    <a class="btn btn-vsla" href="{% url 'vsla:loan_create' %}?group={{ loan.group_id }}&amp;member={{ loan.member_id }}">Capture another loan</a>
 </div>
-
-
-<!--{# ============================================================-->
-<!--   FINANCIAL SUMMARY-->
-<!--   ============================================================ #}-->
-
-<div class="row g-3 mb-4">
-
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="metric-card h-100">
-            <div class="metric-label">
-                Requested / principal
-            </div>
-
-            <div class="metric-value">
-                UGX {{ loan.principal|floatformat:0|intcomma }}
-            </div>
-        </div>
-    </div>
-
-
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="metric-card h-100">
-            <div class="metric-label">
-                Interest ({{ loan.interest_rate }}%)
-            </div>
-
-            <div class="metric-value">
-                UGX {{ loan.interest_amount|floatformat:0|intcomma }}
-            </div>
-        </div>
-    </div>
-
-
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="metric-card h-100">
-            <div class="metric-label">
-                Total due
-            </div>
-
-            <div class="metric-value">
-                UGX {{ loan.total_due|floatformat:0|intcomma }}
-            </div>
-        </div>
-    </div>
-
-
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="metric-card h-100">
-            <div class="metric-label">
-                Outstanding
-            </div>
-
-            <div class="metric-value">
-                UGX {{ loan.outstanding_balance|floatformat:0|intcomma }}
-            </div>
-        </div>
-    </div>
-
-</div>
-
-
 <div class="row g-3">
-
-<!--    {# ========================================================-->
-<!--       APPLICATION DETAILS-->
-<!--       ======================================================== #}-->
-
-    <div class="col-12 col-xl-5">
-
-        <div class="panel h-100">
-
-            <div class="section-title mb-4">
-                Application details
-            </div>
-
-
-            <div class="mb-4">
-                <div class="fw-semibold mb-1">
-                    Purpose
-                </div>
-
-                <div class="text-muted">
-                    {{ loan.purpose|linebreaksbr }}
-                </div>
-            </div>
-
-
-            <div class="mb-4">
-                <div class="fw-semibold mb-1">
-                    Repayment term
-                </div>
-
-                <div class="text-muted">
-                    {{ loan.duration_weeks }} weeks
-
-                    {% if loan.due_date %}
-                        <span class="mx-1">·</span>
-                        Due {{ loan.due_date|date:"d M Y" }}
-                    {% endif %}
-                </div>
-            </div>
-
-
-            {% if loan.decision_comment %}
-                <div class="mb-4">
-                    <div class="fw-semibold mb-1">
-                        Review comment
-                    </div>
-
-                    <div class="text-muted">
-                        {{ loan.decision_comment|linebreaksbr }}
-                    </div>
-                </div>
-            {% endif %}
-
-
-<!--            {# ==================================================-->
-<!--               SUBMIT DRAFT-->
-<!--               ================================================== #}-->
-
-            {% if loan.status == 'draft' %}
-                <form
-                    method="post"
-                    action="{% url 'vsla:loan_submit' loan.loan_no %}"
-                >
-                    {% csrf_token %}
-
-                    <button
-                        type="submit"
-                        class="btn btn-vsla w-100"
-                    >
-                        Submit for review
-                    </button>
-                </form>
-            {% endif %}
-
-
-<!--            {# ==================================================-->
-<!--               REVIEW / APPROVAL-->
-<!--               ================================================== #}-->
-
-            {% if loan.status == 'submitted' %}
-
-                <form
-                    method="post"
-                    action="{% url 'vsla:loan_decision' loan.loan_no %}"
-                    class="border-top mt-4 pt-4"
-                >
-                    {% csrf_token %}
-
-                    <div class="section-title mb-3">
-                        Review application
-                    </div>
-
-
-                    <div class="mb-3">
-                        <label
-                            for="approved_amount"
-                            class="form-label"
-                        >
-                            Approved amount (UGX)
-                        </label>
-
-                        <input
-                            id="approved_amount"
-                            class="form-control"
-                            type="number"
-                            step="0.01"
-                            min="1"
-                            max="{{ loan.requested_amount }}"
-                            name="approved_amount"
-                            value="{{ loan.requested_amount }}"
-                            required
-                        >
-                    </div>
-
-
-                    <div class="mb-3">
-                        <label
-                            for="decision_comment"
-                            class="form-label"
-                        >
-                            Review comment
-                        </label>
-
-                        <textarea
-                            id="decision_comment"
-                            class="form-control"
-                            name="comment"
-                            rows="3"
-                            placeholder="Add a review comment..."
-                        ></textarea>
-                    </div>
-
-
-                    <div class="row g-2">
-
-                        <div class="col-sm-6">
-                            <button
-                                type="submit"
-                                class="btn btn-vsla w-100"
-                                name="decision"
-                                value="approve"
-                            >
-                                Approve
-                            </button>
-                        </div>
-
-                        <div class="col-sm-6">
-                            <button
-                                type="submit"
-                                class="btn btn-outline-danger w-100"
-                                name="decision"
-                                value="reject"
-                            >
-                                Reject
-                            </button>
-                        </div>
-
-                    </div>
-
-                </form>
-
-            {% endif %}
-
-
-<!--            {# ==================================================-->
-<!--               DISBURSEMENT-->
-<!--               ================================================== #}-->
-
-            {% if loan.status == 'approved' %}
-
-                <form
-                    method="post"
-                    action="{% url 'vsla:loan_decision' loan.loan_no %}"
-                    class="border-top mt-4 pt-4"
-                >
-                    {% csrf_token %}
-
-                    <div class="alert alert-success mb-3">
-                        This loan has been approved and is ready
-                        for disbursement.
-                    </div>
-
-                    <button
-                        type="submit"
-                        class="btn btn-vsla w-100"
-                        name="decision"
-                        value="disburse"
-                    >
-                        Confirm loan disbursement
-                    </button>
-                </form>
-
-            {% endif %}
-
-        </div>
-
+    <div class="col-md-4"><div class="metric-card"><div class="metric-label">Loan amount</div><div class="metric-value">UGX {{ loan.requested_amount|floatformat:0|intcomma }}</div></div></div>
+    <div class="col-md-4"><div class="metric-card"><div class="metric-label">Interest rate</div><div class="metric-value">{{ loan.interest_rate }}%</div></div></div>
+    <div class="col-md-4"><div class="metric-card"><div class="metric-label">Repayment period</div><div class="metric-value">{{ loan.duration_weeks }} weeks</div></div></div>
+    <div class="col-md-4"><div class="metric-card"><div class="metric-label">Total due</div><div class="metric-value">UGX {{ loan.total_due|floatformat:0|intcomma }}</div></div></div>
+    <div class="col-md-4"><div class="metric-card"><div class="metric-label">Paid</div><div class="metric-value">UGX {{ loan.total_repaid|floatformat:0|intcomma }}</div></div></div>
+    <div class="col-md-4"><div class="metric-card"><div class="metric-label">Balance pending</div><div class="metric-value">UGX {{ loan.outstanding_balance|floatformat:0|intcomma }}</div></div></div>
+</div>
+<div class="panel mt-3 loan-detail-tabs">
+    <div class="loan-tab-list" role="tablist" aria-label="Loan details">
+        <button class="loan-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="loan-data-tab" data-loan-tab="loan-data-tab">Loan data</button>
+        <button class="loan-tab" type="button" role="tab" aria-selected="false" aria-controls="loan-repayment-tab" data-loan-tab="loan-repayment-tab">Record repayment</button>
+        <button class="loan-tab" type="button" role="tab" aria-selected="false" aria-controls="loan-history-tab" data-loan-tab="loan-history-tab">Repayment history</button>
     </div>
 
-
-<!--    {# ========================================================-->
-<!--       REPAYMENTS-->
-<!--       ======================================================== #}-->
-
-    <div class="col-12 col-xl-7">
-
-        <div class="panel mb-3">
-
-            <div class="section-title mb-3">
-                Record repayment
-            </div>
-
-
-            {% if loan.status == 'disbursed' %}
-
-                <form
-                    method="post"
-                    action="{% url 'vsla:repayment_create' loan.loan_no %}"
-                >
-                    {% csrf_token %}
-
-                    <div class="row g-3">
-
-                        <div class="col-12 col-md-4">
-                            <label
-                                for="{{ repayment_form.amount.id_for_label }}"
-                                class="form-label"
-                            >
-                                Amount (UGX)
-                            </label>
-
-                            {{ repayment_form.amount }}
-                        </div>
-
-
-                        <div class="col-12 col-md-4">
-                            <label
-                                for="{{ repayment_form.transaction_date.id_for_label }}"
-                                class="form-label"
-                            >
-                                Payment date
-                            </label>
-
-                            {{ repayment_form.transaction_date }}
-                        </div>
-
-
-                        <div class="col-12 col-md-4">
-                            <label
-                                for="{{ repayment_form.receipt_no.id_for_label }}"
-                                class="form-label"
-                            >
-                                Receipt no.
-                            </label>
-
-                            {{ repayment_form.receipt_no }}
-                        </div>
-
-
-                        <div class="col-12">
-                            <label
-                                for="{{ repayment_form.notes.id_for_label }}"
-                                class="form-label"
-                            >
-                                Notes
-                            </label>
-
-                            {{ repayment_form.notes }}
-                        </div>
-
-
-                        <div class="col-12 text-end">
-                            <button
-                                type="submit"
-                                class="btn btn-vsla"
-                            >
-                                Post repayment
-                            </button>
-                        </div>
-
-                    </div>
-
-                </form>
-
-            {% else %}
-
-                <div class="text-muted">
-                    Repayments can be recorded after the loan is
-                    disbursed.
-                </div>
-
-            {% endif %}
-
-        </div>
-
-
-<!--        {# ====================================================-->
-<!--           REPAYMENT HISTORY-->
-<!--           ==================================================== #}-->
-
-        <div class="panel">
-
-            <div class="section-title mb-3">
-                Repayment history
-            </div>
-
-
-            <div class="table-responsive">
-
-                <table class="table align-middle mb-0">
-
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Reference</th>
-                            <th>Receipt</th>
-                            <th class="text-end">
-                                Amount
-                            </th>
-                        </tr>
-                    </thead>
-
-
-                    <tbody>
-
-                        {% for repayment in repayments %}
-
-                            <tr>
-
-                                <td>
-                                    {{ repayment.transaction_date|date:"d M Y" }}
-                                </td>
-
-                                <td>
-                                    {{ repayment.transaction_ref }}
-                                </td>
-
-                                <td>
-                                    {{ repayment.receipt_no|default:"—" }}
-                                </td>
-
-                                <td class="text-end fw-semibold">
-                                    UGX {{ repayment.amount|floatformat:0|intcomma }}
-                                </td>
-
-                            </tr>
-
-                        {% empty %}
-
-                            <tr>
-                                <td
-                                    colspan="4"
-                                    class="text-center text-muted py-4"
-                                >
-                                    No repayments posted.
-                                </td>
-                            </tr>
-
-                        {% endfor %}
-
-                    </tbody>
-
-                </table>
-
-            </div>
-
-        </div>
-
+    <div id="loan-data-tab" class="loan-tab-panel is-active" role="tabpanel">
+        <div class="section-title mb-4">Loan data</div>
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Group</dt><dd class="col-sm-9">{{ loan.group.name }}</dd>
+            <dt class="col-sm-3">Member</dt><dd class="col-sm-9">{{ loan.member.full_name }}</dd>
+            <dt class="col-sm-3">Date captured</dt><dd class="col-sm-9">{{ loan.application_date|date:"d M Y" }}</dd>
+            <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><span class="status-pill status-{{ loan.status }}">{{ loan.get_status_display }}</span></dd>
+            <dt class="col-sm-3">Purpose</dt><dd class="col-sm-9">{{ loan.purpose|linebreaksbr }}</dd>
+        </dl>
     </div>
 
+    <div id="loan-repayment-tab" class="loan-tab-panel" role="tabpanel" hidden>
+        <div class="section-title mb-3">Record repayment</div>
+        {% if loan.status == 'pending' %}
+        <form method="post" action="{% url 'vsla:repayment_create' loan.loan_no %}">
+            {% csrf_token %}
+            <div class="row g-3">
+                <div class="col-12 col-md-6"><label class="form-label" for="{{ repayment_form.amount.id_for_label }}">Amount (UGX)</label>{{ repayment_form.amount }}</div>
+                <div class="col-12 col-md-6"><label class="form-label" for="{{ repayment_form.transaction_date.id_for_label }}">Payment date</label>{{ repayment_form.transaction_date }}</div>
+                <div class="col-12 col-md-6"><label class="form-label" for="{{ repayment_form.receipt_no.id_for_label }}">Receipt no.</label>{{ repayment_form.receipt_no }}</div>
+                <div class="col-12"><label class="form-label" for="{{ repayment_form.notes.id_for_label }}">Notes</label>{{ repayment_form.notes }}</div>
+                <div class="col-12 text-end"><button class="btn btn-vsla" type="submit">Save repayment</button></div>
+            </div>
+        </form>
+        {% else %}
+        <div class="alert alert-success mb-0">This loan has been paid completely.</div>
+        {% endif %}
+    </div>
+
+    <div id="loan-history-tab" class="loan-tab-panel" role="tabpanel" hidden>
+        <div class="section-title mb-3">Repayment history</div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th>Date</th><th>Reference</th><th>Receipt</th><th class="text-end">Amount</th></tr></thead>
+                <tbody>
+                {% for repayment in repayments %}
+                <tr><td>{{ repayment.transaction_date|date:"d M Y" }}</td><td>{{ repayment.transaction_ref }}</td><td>{{ repayment.receipt_no|default:"—" }}</td><td class="text-end fw-semibold">UGX {{ repayment.amount|floatformat:0|intcomma }}</td></tr>
+                {% empty %}<tr><td colspan="4" class="text-center text-muted py-4">No repayments recorded.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
 
+<style>
+    .loan-tab-list { display: flex; flex-wrap: wrap; gap: .5rem; border-bottom: 1px solid #e7e0d8; margin: -1rem -1rem 1.25rem; padding: 1rem 1rem 0; }
+    .loan-tab { border: 0; border-bottom: 3px solid transparent; background: transparent; color: #6b625b; font-weight: 700; padding: .75rem 1rem; }
+    .loan-tab:hover, .loan-tab.is-active { color: #a94600; border-bottom-color: #d95f02; }
+    .loan-tab-panel { padding-top: .25rem; }
+</style>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const tabs = document.querySelectorAll('[data-loan-tab]');
+        const panels = document.querySelectorAll('.loan-tab-panel');
+        tabs.forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                const target = tab.dataset.loanTab;
+                tabs.forEach(function (item) {
+                    const active = item === tab;
+                    item.classList.toggle('is-active', active);
+                    item.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+                panels.forEach(function (panel) {
+                    const active = panel.id === target;
+                    panel.classList.toggle('is-active', active);
+                    panel.hidden = !active;
+                });
+            });
+        });
+    });
+</script>
 {% endblock %}

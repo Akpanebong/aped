@@ -51,14 +51,17 @@
                 <h2>Financial and operational indicators</h2>
                 <p>A consolidated view of groups, members, savings and credit.</p>
             </div>
-<!--            <span class="vsla-live-label">-->
-<!--                <span></span> Dashboard summary-->
+            <span class="vsla-live-label">
+               <a class="vsla-btn" href="{% url 'vsla:members' %}">
+                   Members
+               </a>
                 <a class="vsla-btn vsla-btn-outline text-white"
                    href="{% url 'vsla:groups' %}">
                 <i class="bi bi-eye"></i>
                 Groups
             </a>
-<!--            </span>-->
+
+            </span>
         </div>
 
         <div class="row g-3">
@@ -123,21 +126,21 @@
             <div class="col-6 col-xl-3">
                 <article class="vsla-kpi">
                     <div class="vsla-kpi-top">
-                        <span class="vsla-kpi-label">Outstanding Loans</span>
+                        <span class="vsla-kpi-label">Captured Loans</span>
                         <span class="vsla-kpi-icon icon-orange">
                             <i class="bi bi-cash-stack"></i>
                         </span>
                     </div>
                     <div class="vsla-kpi-value vsla-kpi-money">
-                        <small>UGX</small> {{ outstanding_loans|floatformat:0|intcomma }}
+                        <small>UGX</small> {{ captured_loan_amount|floatformat:0|intcomma }}
                     </div>
                     <div class="vsla-kpi-foot">
-                        <span class="vsla-kpi-accent">{{ pending_loans|intcomma }}</span>
-                        awaiting review
+                        <span class="vsla-kpi-accent">{{ captured_loans|intcomma }}</span>
+                        records captured
                     </div>
                     <div class="vsla-kpi-indicator">
                         <i class="bi bi-clock-history"></i>
-                        Disbursed loans only
+                        Loan records saved
                     </div>
                 </article>
             </div>
@@ -160,15 +163,15 @@
             <div class="col-6 col-xl-3">
                 <article class="vsla-kpi">
                     <div class="vsla-kpi-top">
-                        <span class="vsla-kpi-label">Loan Disbursements</span>
+                        <span class="vsla-kpi-label">Captured Loan Records</span>
                         <span class="vsla-kpi-icon icon-plum">
                             <i class="bi bi-bank"></i>
                         </span>
                     </div>
                     <div class="vsla-kpi-value vsla-kpi-money">
-                        <small>UGX</small> {{ loan_disbursed|floatformat:0|intcomma }}
+                        <small>UGX</small> {{ captured_loan_amount|floatformat:0|intcomma }}
                     </div>
-                    <div class="vsla-kpi-foot">Disbursed and closed loan principal</div>
+                    <div class="vsla-kpi-foot">Total amount in captured loan records</div>
                 </article>
             </div>
 
@@ -264,7 +267,7 @@
                     <div class="vsla-panel-heading">
                         <div>
                             <h3>Loan Position</h3>
-                            <p>Outstanding exposure and estimated recovery</p>
+                    <p>Total amount in captured loan records</p>
                         </div>
                         <span class="vsla-panel-icon"><i class="bi bi-graph-up"></i></span>
                     </div>
@@ -272,8 +275,8 @@
                         <canvas id="loanChart" aria-label="Outstanding and estimated recovered loans" role="img"></canvas>
                     </div>
                     <div class="vsla-chart-foot">
-                        <span>Outstanding exposure</span>
-                        <strong>UGX {{ outstanding_loans|floatformat:0|intcomma }}</strong>
+                        <span>Captured loan amount</span>
+                        <strong>UGX {{ captured_loan_amount|floatformat:0|intcomma }}</strong>
                     </div>
                 </article>
             </div>
@@ -374,7 +377,7 @@
                     <div class="vsla-panel-heading vsla-activity-heading">
                         <div>
                             <h3>Loan Applications</h3>
-                            <p>Recently created loans and current status</p>
+                            <p>Recently captured loan data</p>
                         </div>
                         <a href="{% url 'vsla:loans' %}" class="vsla-view-link">
                             View Portfolio <i class="bi bi-arrow-up-right"></i>
@@ -1053,22 +1056,6 @@
         color: #9b5a13;
     }
 
-    .status-approved {
-        background: #eaf1ff;
-        color: #315f9b;
-    }
-
-    .status-rejected,
-    .status-defaulted {
-        background: #ffeaed;
-        color: #b4233f;
-    }
-
-    .status-disbursed {
-        background: #e4f5ec;
-        color: #16754f;
-    }
-
     .status-closed {
         background: #e9e6f4;
         color: #5f4b93;
@@ -1357,12 +1344,7 @@
     .vsla-dashboard .type-deposit,
     .vsla-dashboard .type-shareout { background: #fff4e9; color: #a94600; }
     .vsla-dashboard .type-withdrawal { background: #fff1dc; color: #80520b; }
-    .vsla-dashboard .status-approved,
-    .vsla-dashboard .status-disbursed,
     .vsla-dashboard .status-closed { background: #fff4e9; color: #a94600; }
-    .vsla-dashboard .status-submitted { background: #fff1dc; color: #80520b; }
-    .vsla-dashboard .status-rejected,
-    .vsla-dashboard .status-defaulted { background: #fff0ee; color: #9d2e27; }
 </style>
 
 {% endblock %}

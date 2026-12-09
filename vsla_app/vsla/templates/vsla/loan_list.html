@@ -7,12 +7,11 @@
 
     <div>
         <h2 class="h3 fw-bold mb-1">
-            Loan Portfolio
+            Captured Loan Records
         </h2>
 
         <p class="text-muted mb-0">
-            Track applications, approvals, disbursements, repayments
-            and outstanding exposure.
+            Capture and review recorded loan data.
         </p>
     </div>
 
@@ -26,7 +25,7 @@
         href="{% url 'vsla:loan_create' %}"
     >
         <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
-        New application
+        Capture loan data
     </a>
     </div>
 
@@ -139,7 +138,7 @@
                     </th>
 
                     <th scope="col" class="text-end">
-                        Principal
+                        Loan amount
                     </th>
 
                     <th scope="col" class="text-end">
@@ -147,10 +146,10 @@
                     </th>
 
                     <th scope="col" class="text-end">
-                        Outstanding
+                        Balance pending
                     </th>
 
-                    <th scope="col">
+                    <th scope="col" class="text-end">
                         Status
                     </th>
                 </tr>
@@ -204,11 +203,9 @@
                         </td>
 
 
-                        {# Outstanding balance #}
                         <td class="text-end text-nowrap fw-semibold">
                             UGX {{ loan.outstanding_balance|floatformat:0|intcomma }}
                         </td>
-
 
                         {# Status #}
                         <td>
@@ -236,7 +233,7 @@
                                 ></i>
 
                                 <div class="fw-semibold mb-1">
-                                    No loan applications found
+                            No loan records found
                                 </div>
 
                                 {% if q or selected_status %}
@@ -245,7 +242,7 @@
                                     </div>
                                 {% else %}
                                     <div class="small">
-                                        No loan applications have been recorded yet.
+                                        No loan records have been captured yet.
                                     </div>
                                 {% endif %}
 

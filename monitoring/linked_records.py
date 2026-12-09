@@ -2,7 +2,7 @@
 
 from core.models import Activity, FieldAttendance, FieldAttendancePart, Project
 from monitoring.models import FollowUpAction, MonitoringRecord
-from vsla_app.vsla.models import Loan, LoanRepayment, MeetingAttendance, SocialFundTransaction, SavingsTransaction, VSLAChallengeStory, VSLAGroup, VSLA_Meeting, VSLAMember
+from vsla_app.vsla.models import Loan, MeetingAttendance, SocialFundTransaction, SavingsTransaction, VSLAChallengeStory, VSLAGroup, VSLA_Meeting, VSLAMember
 
 LINKED_RECORD_SOURCES = {
     'project': ('Projects', Project, ('name',)),
@@ -17,7 +17,6 @@ LINKED_RECORD_SOURCES = {
     'vsla_meeting_attendance': ('VSLA meeting attendance', MeetingAttendance, ('-created_at',)),
     'vsla_savings_transaction': ('VSLA savings transactions', SavingsTransaction, ('-transaction_date',)),
     'vsla_loan': ('VSLA loans', Loan, ('-application_date',)),
-    'vsla_loan_repayment': ('VSLA loan repayments', LoanRepayment, ('-transaction_date',)),
     'vsla_social_fund_transaction': ('VSLA social fund transactions', SocialFundTransaction, ('-transaction_date',)),
     'vsla_challenge_story': ('VSLA challenge and success stories', VSLAChallengeStory, ('-entry_date',)),
 }

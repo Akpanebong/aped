@@ -1,20 +1,19 @@
 import csv
 import json
 from decimal import Decimal
-from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum, Count
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 
 from .access import vsla_access_required
-from account.permissions import approval_required, create_required, edit_required
+from account.permissions import create_required, edit_required
 from .forms import VSLAGroupForm, VSLAMemberForm, SavingsTransactionForm, LoanForm, LoanRepaymentForm, VSLA_MeetingForm, SocialFundTransactionForm, VSLAChallengeStoryForm
 from .models import VSLAGroup, VSLAMember, SavingsTransaction, Loan, LoanRepayment, VSLA_Meeting, MeetingAttendance, SocialFundTransaction, VSLAChallengeStory, LedgerEntry
 
@@ -115,94 +114,38 @@ def dashboard(request):
     # ---------------------------------------------------------
     # 3. Loan portfolio
     # ---------------------------------------------------------
-    # Calculate posted repayments per loan in a correlated
-    # subquery, avoiding a query for every loan property.
-    repayment_totals = (
-        LoanRepayment.objects.filter(
-            loan_id=OuterRef("pk"),
-            status=LedgerEntry.Status.POSTED,
-        )
-        .order_by()
-        .values("loan_id")
-        .annotate(total=Sum("amount"))
-        .values("total")[:1]
-    )
-
     loan_portfolio = Loan.objects.filter(group_id__in=dashboard_group_ids)
     if start:
         loan_portfolio = loan_portfolio.filter(application_date__gte=start)
     if end:
         loan_portfolio = loan_portfolio.filter(application_date__lte=end)
+    repayment_totals = (
+        LoanRepayment.objects.filter(loan_id=OuterRef("pk"), status=LedgerEntry.Status.POSTED)
+        .order_by().values("loan_id").annotate(total=Sum("amount")).values("total")[:1]
+    )
     loan_portfolio = loan_portfolio.annotate(
-        dashboard_principal=Coalesce(
-            "approved_amount",
-            "requested_amount",
-            output_field=MONEY,
-        ),
-        dashboard_repaid=Coalesce(
-            Subquery(repayment_totals, output_field=MONEY),
-            zero_value,
-            output_field=MONEY,
-        ),
-    ).annotate(
+        dashboard_repaid=Coalesce(Subquery(repayment_totals, output_field=MONEY), zero_value, output_field=MONEY),
         dashboard_total_due=ExpressionWrapper(
-            F("dashboard_principal")
-            * (
-                hundred_value + F("interest_rate")
-            )
-            / hundred_value,
+            F("requested_amount") * (hundred_value + F("interest_rate")) / hundred_value,
             output_field=MONEY,
         ),
     ).annotate(
         dashboard_outstanding=Case(
-            When(
-                dashboard_total_due__gt=F("dashboard_repaid"),
-                then=ExpressionWrapper(
-                    F("dashboard_total_due") - F("dashboard_repaid"),
-                    output_field=MONEY,
-                ),
-            ),
+            When(dashboard_total_due__gt=F("dashboard_repaid"), then=ExpressionWrapper(F("dashboard_total_due") - F("dashboard_repaid"), output_field=MONEY)),
             default=zero_value,
             output_field=MONEY,
-        ),
+        )
     )
-
     loan_stats = loan_portfolio.aggregate(
-        loan_disbursed=Sum(
-            "approved_amount",
-            filter=Q(
-                status__in=[
-                    Loan.Status.DISBURSED,
-                    Loan.Status.CLOSED,
-                ],
-            ),
-        ),
-        outstanding=Sum(
-            "dashboard_outstanding",
-            filter=Q(status=Loan.Status.DISBURSED),
-        ),
-        pending_loans=Count(
-            "pk",
-            filter=Q(status=Loan.Status.SUBMITTED),
-        ),
+        captured_loan_amount=Sum("requested_amount"),
+        captured_loans=Count("pk"),
+        outstanding_loans=Sum("dashboard_outstanding"),
+        paid_loans=Count("pk", filter=Q(status=Loan.Status.PAID)),
+        total_repaid=Sum("dashboard_repaid"),
     )
-
-    loan_disbursed = loan_stats["loan_disbursed"] or ZERO
-    outstanding = loan_stats["outstanding"] or ZERO
-
-    # Actual posted repayments, rather than estimating repayment
-    # as disbursed principal minus outstanding principal.
-    total_repaid = (
-        LoanRepayment.objects.filter(
-            status=LedgerEntry.Status.POSTED,
-            loan__status__in=[
-                Loan.Status.DISBURSED,
-                Loan.Status.CLOSED,
-            ],
-            loan__group_id__in=dashboard_group_ids,
-        ).aggregate(total=Sum("amount"))["total"]
-        or ZERO
-    )
+    captured_loan_amount = loan_stats["captured_loan_amount"] or ZERO
+    outstanding_loans = loan_stats["outstanding_loans"] or ZERO
+    total_repaid = loan_stats["total_repaid"] or ZERO
 
     # ---------------------------------------------------------
     # 4. Social fund
@@ -272,14 +215,8 @@ def dashboard(request):
             float(total_savings),
             float(withdrawals),
         ],
-        "loanLabels": [
-            "Outstanding",
-            "Posted repayments",
-        ],
-        "loanValues": [
-            float(outstanding),
-            float(total_repaid),
-        ],
+        "loanLabels": ["Outstanding", "Paid"],
+        "loanValues": [float(outstanding_loans), float(total_repaid)],
     }
 
     # ---------------------------------------------------------
@@ -297,9 +234,11 @@ def dashboard(request):
         "total_savings": total_savings,
         "net_savings": net_savings,
 
-        "loan_disbursed": loan_disbursed,
-        "outstanding_loans": outstanding,
-        "pending_loans": loan_stats["pending_loans"],
+        "captured_loan_amount": captured_loan_amount,
+        "captured_loans": loan_stats["captured_loans"],
+        "outstanding_loans": outstanding_loans,
+        "total_repaid": total_repaid,
+        "paid_loans": loan_stats["paid_loans"],
 
         "social_fund_balance": social_fund_balance,
 
@@ -456,7 +395,7 @@ def savings_create(request):
 
 @vsla_access_required
 def loan_list(request):
-    qs = Loan.objects.select_related("group", "member", "reviewed_by").all()
+    qs = Loan.objects.select_related("group", "member").all()
     status = request.GET.get("status")
     group_id = request.GET.get("group", "")
     start = request.GET.get("start", "")
@@ -490,81 +429,18 @@ def loan_create(request):
     form = LoanForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         obj = form.save(commit=False)
-        obj.submitted_by = request.user
+        obj.recorded_by = request.user
         obj.save()
-        messages.success(request, f"Loan application {obj.loan_no} saved as draft.")
+        messages.success(request, f"Loan {obj.loan_no} captured and saved.")
         return redirect("vsla:loan_detail", loan_no=obj.loan_no)
-    return render(request, "vsla/form.html", {"form": form, "title": "New Loan Application", "eyebrow": "CREDIT MANAGEMENT", "cancel_url": "vsla:loans"})
+    return render(request, "vsla/form.html", {"form": form, "title": "Capture Loan Data", "eyebrow": "CREDIT MANAGEMENT", "cancel_url": "vsla:loans"})
 
 
 @vsla_access_required
 def loan_detail(request, loan_no):
     loan = get_object_or_404(Loan.objects.select_related("group", "member"), loan_no=loan_no)
-    repayments = loan.repayments.filter(status=LedgerEntry.Status.POSTED).order_by("-transaction_date")
-    return render(request, "vsla/loan_detail.html",
-                  {"loan": loan, "repayments": repayments, "repayment_form": LoanRepaymentForm(), "title": loan.loan_no})
-
-
-@vsla_access_required
-@require_POST
-@create_required
-def loan_submit(request, loan_no):
-    loan = get_object_or_404(Loan, loan_no=loan_no)
-    if loan.status != Loan.Status.DRAFT:
-        messages.error(request, "Only draft loan applications can be submitted.")
-    else:
-        loan.status = Loan.Status.SUBMITTED
-        loan.save(update_fields=["status", "updated_at"])
-        messages.success(request, "Loan application submitted for review.")
-    return redirect("vsla:loan_detail", loan_no=loan_no)
-
-
-@vsla_access_required
-@require_POST
-@approval_required
-def loan_decision(request, loan_no):
-    if not (request.user.has_perm("vsla.review_vsla_loan") or request.user.has_perm("vsla.approve_vsla_loan") or request.user.is_superuser or request.user.is_staff):
-        return HttpResponseForbidden("You do not have permission to review loans.")
-    loan = get_object_or_404(Loan, loan_no=loan_no)
-    decision = request.POST.get("decision")
-    comment = request.POST.get("comment", "").strip()
-    if decision in {"approve", "reject"} and loan.status != Loan.Status.SUBMITTED:
-        messages.error(request, "Only submitted loan applications can be reviewed.")
-    elif decision == "approve":
-        try:
-            amount = Decimal(request.POST.get("approved_amount") or loan.requested_amount)
-            if amount <= 0 or amount > loan.requested_amount:
-                raise ValueError
-        except (ValueError, ArithmeticError):
-            messages.error(request, "Enter a valid approved amount not exceeding the requested amount.")
-            return redirect("vsla:loan_detail", loan_no=loan_no)
-        loan.approved_amount = amount
-        loan.status = Loan.Status.APPROVED
-        loan.reviewed_by = request.user
-        loan.reviewed_at = timezone.now()
-        loan.decision_comment = comment
-        loan.save()
-        messages.success(request, "Loan approved. Record disbursement when funds are issued.")
-    elif decision == "reject":
-        loan.status = Loan.Status.REJECTED
-        loan.reviewed_by = request.user
-        loan.reviewed_at = timezone.now()
-        loan.decision_comment = comment
-        loan.save()
-        messages.success(request, "Loan application rejected.")
-    elif decision == "disburse":
-        if loan.status != Loan.Status.APPROVED:
-            messages.error(request, "Only approved loans can be disbursed.")
-        else:
-            loan.status = Loan.Status.DISBURSED
-            loan.disbursed_by = request.user
-            loan.disbursed_at = timezone.now()
-            loan.due_date = timezone.localdate() + timedelta(weeks=loan.duration_weeks)
-            loan.save()
-            messages.success(request, "Loan marked as disbursed.")
-    else:
-        messages.error(request, "Unknown loan decision.")
-    return redirect("vsla:loan_detail", loan_no=loan_no)
+    repayments = loan.repayments.filter(status=LedgerEntry.Status.POSTED).order_by("-transaction_date", "-created_at")
+    return render(request, "vsla/loan_detail.html", {"loan": loan, "repayments": repayments, "repayment_form": LoanRepaymentForm(), "title": loan.loan_no})
 
 
 @vsla_access_required
@@ -574,12 +450,11 @@ def repayment_create(request, loan_no):
     loan = get_object_or_404(Loan, loan_no=loan_no)
     form = LoanRepaymentForm(request.POST)
     if form.is_valid():
-        obj = form.save(commit=False)
-        obj.loan = loan
-        obj.recorded_by = request.user
+        repayment = form.save(commit=False)
+        repayment.loan = loan
+        repayment.recorded_by = request.user
         try:
-            obj.full_clean()
-            obj.save()
+            repayment.save()
         except ValidationError as exc:
             messages.error(request, " ".join(exc.messages))
         else:
@@ -696,7 +571,7 @@ def share_out_summary(request):
         for member in members:
             saved = posted.filter(member=member, transaction_type=SavingsTransaction.Type.DEPOSIT).aggregate(v=Sum("amount"))["v"] or Decimal("0")
             shares = saved / group.weekly_share_value if group.weekly_share_value else Decimal("0")
-            loans = member.loans.filter(status__in=[Loan.Status.DISBURSED, Loan.Status.DEFAULTED])
+            loans = member.loans.all()
             loan_balance = sum((loan.outstanding_balance for loan in loans), Decimal("0"))
             member_rows.append({"member": member, "shares": shares, "loan_balance": loan_balance})
             total_shares += shares
@@ -833,8 +708,8 @@ def export_loans(request):
         loans = loans.filter(application_date__gte=start)
     if end:
         loans = loans.filter(application_date__lte=end)
-    rows = [[l.group.code, l.member.full_name, l.member.member_no, l.loan_no, l.requested_amount, l.approved_amount, l.application_date, l.due_date, l.interest_rate, l.duration_weeks, l.purpose, l.status] for l in loans]
-    return _csv_response("aped-vsla-loan-application-approval.csv", ["Group Code/ID", "Member Name", "Member ID", "Loan ID", "Loan Amount Requested", "Approved Amount", "Date of Request", "Due Date", "Interest Rate (%)", "Repayment Period (Weeks)", "Purpose", "Status"], rows)
+    rows = [[l.group.code, l.member.full_name, l.member.member_no, l.loan_no, l.requested_amount, l.total_due, l.total_repaid, l.outstanding_balance, l.application_date, l.interest_rate, l.duration_weeks, l.purpose, l.status] for l in loans]
+    return _csv_response("aped-vsla-loan-records.csv", ["Group Code/ID", "Member Name", "Member ID", "Loan ID", "Loan Amount", "Total Due", "Total Repaid", "Balance Pending", "Date of Request", "Interest Rate (%)", "Repayment Period (Weeks)", "Purpose", "Status"], rows)
 
 
 @vsla_access_required
@@ -989,10 +864,10 @@ def export_workbook(request):
             ])
     sheet("Attendance Register", ["Date", "Meeting No.", "Group Name", "Chairperson Present? (Y/N)", "Secretary Present? (Y/N)", "Members Present", "List Names or IDs", "Members Absent", "Notes", "Individual Member", "Present", "Remarks"], attendance_rows)
     sheet("Savings Record", ["Meeting Date", "Member Name", "Member ID", "Amount Saved", "Transaction Type", "Total Shares", "Receipt No."], [[t.transaction_date, t.member.full_name, t.member.member_no, t.amount, t.get_transaction_type_display(), "", t.receipt_no] for t in savings])
-    sheet("Loan Application", ["Member Name", "Member ID", "Loan ID", "Loan Amount Requested", "Approved Amount", "Purpose", "Date of Request", "Repayment Period (Weeks)", "Interest Rate (%)", "Group Approval/Status"], [[l.member.full_name, l.member.member_no, l.loan_no, l.requested_amount, l.approved_amount, l.purpose, l.application_date, l.duration_weeks, l.interest_rate, l.get_status_display()] for l in loans])
-    sheet("Loan Repayment", ["Member Name", "Loan ID", "Loan Amount", "Repayment Date", "Amount Paid", "Balance Remaining", "Notes"], [[r.loan.member.full_name, r.loan.loan_no, r.loan.principal, r.transaction_date, r.amount, r.loan.outstanding_balance, r.notes] for r in repayments])
+    sheet("Loan Records", ["Member Name", "Member ID", "Loan ID", "Loan Amount", "Total Due", "Total Repaid", "Balance Pending", "Purpose", "Date of Request", "Repayment Period (Weeks)", "Interest Rate (%)", "Status"], [[l.member.full_name, l.member.member_no, l.loan_no, l.requested_amount, l.total_due, l.total_repaid, l.outstanding_balance, l.purpose, l.application_date, l.duration_weeks, l.interest_rate, l.get_status_display()] for l in loans])
+    sheet("Loan Repayments", ["Member Name", "Loan ID", "Repayment Date", "Reference", "Receipt No.", "Amount", "Notes"], [[r.loan.member.full_name, r.loan.loan_no, r.transaction_date, r.transaction_ref, r.receipt_no, r.amount, r.notes] for r in repayments])
     sheet("Share-Out Summary", ["Member Name", "Member ID", "Share-Out Date", "Amount Paid Out", "Receipt No.", "Comments"], [[t.member.full_name, t.member.member_no, t.transaction_date, t.amount, t.receipt_no, t.notes] for t in share_outs])
-    sheet("Monitoring & Evaluation", ["Group Code/ID", "Group Name", "Active Members", "Total Savings", "Loans Distributed", "Loans Repaid", "Defaulted Loans", "Meetings Recorded"], [[g.code, g.name, g.active_member_count, g.total_savings, sum((l.principal for l in loans if l.group_id == g.id and l.status in [Loan.Status.DISBURSED, Loan.Status.CLOSED]), Decimal("0")), sum((r.amount for r in repayments if r.loan.group_id == g.id), Decimal("0")), sum((l.principal for l in loans if l.group_id == g.id and l.status == Loan.Status.DEFAULTED), Decimal("0")), sum((1 for m in meetings if m.group_id == g.id))] for g in groups])
+    sheet("Monitoring & Evaluation", ["Group Code/ID", "Group Name", "Active Members", "Total Savings", "Loans Captured", "Captured Loan Amount", "Balance Pending", "Meetings Recorded"], [[g.code, g.name, sum((1 for m in members if m.group_id == g.id and m.status == VSLAMember.Status.ACTIVE)), g.total_savings, sum((1 for l in loans if l.group_id == g.id)), sum((l.principal for l in loans if l.group_id == g.id), Decimal("0")), sum((l.outstanding_balance for l in loans if l.group_id == g.id), Decimal("0")), sum((1 for m in meetings if m.group_id == g.id))] for g in groups])
     sheet("Challenges & Stories", ["Date", "Member/Group Name", "Challenge or Success Story", "Action Taken or Impact", "Comments"], [[entry.entry_date, entry.member_or_group_name or entry.group.name, f"{entry.get_entry_type_display()}: {entry.story_or_challenge}", entry.action_or_impact, entry.comments] for entry in stories])
 
     response = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

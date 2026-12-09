@@ -26,19 +26,21 @@ class SavingsTransactionAdmin(admin.ModelAdmin):
     readonly_fields = ("transaction_ref", "created_at", "updated_at")
 
 
+@admin.register(Loan)
+class LoanAdmin(admin.ModelAdmin):
+    list_display = ("loan_no", "member", "group", "requested_amount", "interest_rate", "duration_weeks", "application_date")
+    list_filter = ("status", "group", "application_date")
+    search_fields = ("loan_no", "member__first_name", "member__last_name")
+    readonly_fields = ("loan_no", "created_at", "updated_at")
+
+
 class LoanRepaymentInline(admin.TabularInline):
     model = LoanRepayment
     extra = 0
     readonly_fields = ("transaction_ref", "created_at", "updated_at")
 
 
-@admin.register(Loan)
-class LoanAdmin(admin.ModelAdmin):
-    list_display = ("loan_no", "member", "group", "requested_amount", "approved_amount", "status", "application_date", "due_date")
-    list_filter = ("status", "group", "application_date")
-    search_fields = ("loan_no", "member__first_name", "member__last_name")
-    readonly_fields = ("loan_no", "reviewed_at", "disbursed_at", "closed_at", "created_at", "updated_at")
-    inlines = [LoanRepaymentInline]
+LoanAdmin.inlines = [LoanRepaymentInline]
 
 
 @admin.register(LoanRepayment)

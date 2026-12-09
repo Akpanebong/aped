@@ -46,7 +46,7 @@ class VSLAGroup(TimeStampedModel):
 
     class Meta:
         ordering = ["name"]
-        permissions = [("access_vsla", "Can access VSLA management module"), ("approve_vsla_loan", "Can approve VSLA loans"), ("post_vsla_transactions", "Can post VSLA financial transactions")]
+        permissions = [("access_vsla", "Can access VSLA management module"), ("post_vsla_transactions", "Can post VSLA financial transactions")]
         indexes = [models.Index(fields=["status", "district"]), models.Index(fields=["project_name", "donor_name"])]
 
     def save(self, *args, **kwargs):
@@ -180,36 +180,22 @@ class SavingsTransaction(LedgerEntry):
 
 class Loan(TimeStampedModel):
     class Status(models.TextChoices):
-        DRAFT = "draft", "Draft"
-        SUBMITTED = "submitted", "Pending review"
-        APPROVED = "approved", "Approved"
-        REJECTED = "rejected", "Rejected"
-        DISBURSED = "disbursed", "Disbursed"
-        CLOSED = "closed", "Repaid / closed"
-        DEFAULTED = "defaulted", "Defaulted"
+        PENDING = "pending", "Pending repayment"
+        PAID = "paid", "Paid completely"
 
     group = models.ForeignKey(VSLAGroup, on_delete=models.PROTECT, related_name="loans")
     member = models.ForeignKey(VSLAMember, on_delete=models.PROTECT, related_name="loans")
     loan_no = models.CharField(max_length=40, unique=True, blank=True)
     requested_amount = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal("1"))])
-    approved_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("1"))])
     interest_rate = models.DecimalField(max_digits=5, decimal_places=2, validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))])
     duration_weeks = models.PositiveSmallIntegerField(default=12, validators=[MinValueValidator(1), MaxValueValidator(104)])
     purpose = models.TextField()
     application_date = models.DateField(default=timezone.localdate)
-    due_date = models.DateField(null=True, blank=True)
-    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
-    decision_comment = models.TextField(blank=True)
-    submitted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="vsla_loans_submitted")
-    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="vsla_loans_reviewed")
-    reviewed_at = models.DateTimeField(null=True, blank=True)
-    disbursed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="vsla_loans_disbursed")
-    disbursed_at = models.DateTimeField(null=True, blank=True)
-    closed_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="vsla_loans_recorded")
 
     class Meta:
         ordering = ["-application_date", "-created_at"]
-        permissions = [("review_vsla_loan", "Can review VSLA loan applications")]
         indexes = [models.Index(fields=["group", "status"]), models.Index(fields=["member", "status"])]
 
     def save(self, *args, **kwargs):
@@ -223,7 +209,7 @@ class Loan(TimeStampedModel):
 
     @property
     def principal(self):
-        return self.approved_amount if self.approved_amount is not None else self.requested_amount
+        return self.requested_amount
 
     @property
     def interest_amount(self):
@@ -253,8 +239,8 @@ class LoanRepayment(LedgerEntry):
         indexes = [models.Index(fields=["loan", "transaction_date"])]
 
     def clean(self):
-        if self.loan_id and self.loan.status not in [Loan.Status.DISBURSED, Loan.Status.CLOSED]:
-            raise ValidationError("Repayments can only be recorded against a disbursed loan.")
+        if self.loan_id and self.loan.status == Loan.Status.PAID:
+            raise ValidationError("This loan has already been paid completely.")
         if self.loan_id and self.amount > self.loan.outstanding_balance:
             raise ValidationError("Repayment exceeds the outstanding loan balance.")
 
@@ -263,10 +249,8 @@ class LoanRepayment(LedgerEntry):
         with transaction.atomic():
             super().save(*args, **kwargs)
             loan = Loan.objects.select_for_update().get(pk=self.loan_id)
-            if loan.outstanding_balance <= 0 and loan.status == Loan.Status.DISBURSED:
-                loan.status = Loan.Status.CLOSED
-                loan.closed_at = timezone.now()
-                loan.save(update_fields=["status", "closed_at", "updated_at"])
+            loan.status = Loan.Status.PAID if loan.outstanding_balance <= 0 else Loan.Status.PENDING
+            loan.save(update_fields=["status", "updated_at"])
 
 
 class VSLA_Meeting(TimeStampedModel):
