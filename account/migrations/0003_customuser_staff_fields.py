@@ -12,7 +12,13 @@ def copy_staff_profiles(apps, schema_editor):
         except StaffProfile.DoesNotExist:
             continue
         for field in profile_fields:
-            setattr(user, field, getattr(profile, field))
+            if field == "staff_id":
+                # Legacy staff IDs were not guaranteed to be unique. Generate
+                # a stable value from the existing auth user primary key before
+                # the unique constraint is applied to auth_user.
+                setattr(user, field, f"APED-{user.date_joined:%y}-{user.pk:04d}")
+            else:
+                setattr(user, field, getattr(profile, field))
         user.save(update_fields=profile_fields)
 
     for user in StaffProfile.objects.filter(staff_id__isnull=True):
