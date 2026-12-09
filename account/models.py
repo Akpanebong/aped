@@ -12,7 +12,7 @@ class StaffProfile(AbstractUser):
         DATA_ENTRY = "data_entry", "Data Entry Officer"
         READ_ONLY = "read_only", "Read Only"
 
-    staff_id = models.CharField(max_length=20, editable=False, blank=True)
+    staff_id = models.CharField(max_length=20, unique=True, editable=False, blank=True)
     role = models.CharField(max_length=30, choices=Role.choices, default=Role.READ_ONLY)
     job_title = models.CharField(max_length=160, blank=True)
     department = models.CharField(max_length=160, blank=True)
