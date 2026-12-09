@@ -5,6 +5,15 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def create_attendance_tables_if_missing(apps, schema_editor):
+    existing = set(schema_editor.connection.introspection.table_names())
+    for model_name in ("FieldAttendance", "FieldAttendancePart"):
+        model = apps.get_model("core", model_name)
+        if model._meta.db_table not in existing:
+            schema_editor.create_model(model)
+            existing.add(model._meta.db_table)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -13,7 +22,12 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.CreateModel(
+        migrations.SeparateDatabaseAndState(
+            database_operations=[
+                migrations.RunPython(create_attendance_tables_if_missing, migrations.RunPython.noop),
+            ],
+            state_operations=[
+                migrations.CreateModel(
             name='FieldAttendance',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
@@ -42,8 +56,8 @@ class Migration(migrations.Migration):
             options={
                 'ordering': ['-activity_date', '-created_at'],
             },
-        ),
-        migrations.CreateModel(
+                ),
+                migrations.CreateModel(
             name='FieldAttendancePart',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
@@ -59,5 +73,7 @@ class Migration(migrations.Migration):
             options={
                 'ordering': ['pk'],
             },
+                ),
+            ],
         ),
     ]
