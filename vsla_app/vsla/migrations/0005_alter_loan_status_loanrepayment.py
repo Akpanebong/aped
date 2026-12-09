@@ -13,6 +13,12 @@ def convert_captured_loans_to_pending(apps, schema_editor):
     Loan.objects.exclude(status="pending").update(status="pending")
 
 
+def create_repayment_table_if_missing(apps, schema_editor):
+    LoanRepayment = apps.get_model("vsla", "LoanRepayment")
+    if LoanRepayment._meta.db_table not in schema_editor.connection.introspection.table_names():
+        schema_editor.create_model(LoanRepayment)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -22,12 +28,15 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.RunPython(convert_captured_loans_to_pending, migrations.RunPython.noop),
-        migrations.AlterField(
-            model_name='loan',
-            name='status',
-            field=models.CharField(choices=[('pending', 'Pending repayment'), ('paid', 'Paid completely')], default='pending', max_length=12),
-        ),
-        migrations.CreateModel(
+        migrations.SeparateDatabaseAndState(
+            database_operations=[],
+            state_operations=[
+                migrations.AlterField(
+                    model_name='loan',
+                    name='status',
+                    field=models.CharField(choices=[('pending', 'Pending repayment'), ('paid', 'Paid completely')], default='pending', max_length=12),
+                ),
+                migrations.CreateModel(
             name='LoanRepayment',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
@@ -48,5 +57,8 @@ class Migration(migrations.Migration):
                 'ordering': ['-transaction_date', '-created_at'],
                 'indexes': [models.Index(fields=['loan', 'transaction_date'], name='vsla_loanre_loan_id_50ac1f_idx')],
             },
+                ),
+            ],
         ),
+        migrations.RunPython(create_repayment_table_if_missing, migrations.RunPython.noop),
     ]

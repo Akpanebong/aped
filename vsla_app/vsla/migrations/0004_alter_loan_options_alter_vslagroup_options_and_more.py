@@ -27,53 +27,58 @@ class Migration(migrations.Migration):
             name='vslagroup',
             options={'ordering': ['name'], 'permissions': [('access_vsla', 'Can access VSLA management module'), ('post_vsla_transactions', 'Can post VSLA financial transactions')]},
         ),
-        migrations.RemoveField(
+        migrations.SeparateDatabaseAndState(
+            database_operations=[],
+            state_operations=[
+                migrations.RemoveField(
             model_name='loan',
             name='approved_amount',
-        ),
-        migrations.RemoveField(
+                ),
+                migrations.RemoveField(
             model_name='loan',
             name='closed_at',
-        ),
-        migrations.RemoveField(
+                ),
+                migrations.RemoveField(
             model_name='loan',
             name='decision_comment',
-        ),
-        migrations.RemoveField(
+                ),
+                migrations.RemoveField(
             model_name='loan',
             name='disbursed_at',
-        ),
-        migrations.RemoveField(
+                ),
+                migrations.RemoveField(
             model_name='loan',
             name='disbursed_by',
-        ),
-        migrations.RemoveField(
+                ),
+                migrations.RemoveField(
             model_name='loan',
             name='due_date',
-        ),
-        migrations.RemoveField(
+                ),
+                migrations.RemoveField(
             model_name='loan',
             name='reviewed_at',
-        ),
-        migrations.RemoveField(
+                ),
+                migrations.RemoveField(
             model_name='loan',
             name='reviewed_by',
-        ),
-        migrations.RemoveField(
+                ),
+                migrations.RemoveField(
             model_name='loan',
             name='submitted_by',
-        ),
-        migrations.AddField(
+                ),
+                migrations.AddField(
             model_name='loan',
             name='recorded_by',
             field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='vsla_loans_recorded', to=settings.AUTH_USER_MODEL),
-        ),
-        migrations.AlterField(
+                ),
+                migrations.AlterField(
             model_name='loan',
             name='status',
             field=models.CharField(choices=[('captured', 'Captured')], default='captured', max_length=12),
-        ),
-        migrations.DeleteModel(
+                ),
+                migrations.DeleteModel(
             name='LoanRepayment',
+                ),
+            ],
         ),
     ]

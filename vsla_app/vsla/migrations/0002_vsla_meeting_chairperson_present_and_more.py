@@ -3,6 +3,28 @@
 from django.db import migrations, models
 
 
+def add_meeting_fields_if_missing(apps, schema_editor):
+    Meeting = apps.get_model("vsla", "VSLA_Meeting")
+    connection = schema_editor.connection
+    columns = {
+        column.name
+        for column in connection.introspection.get_table_description(
+            connection.cursor(), Meeting._meta.db_table
+        )
+    }
+    for field_name in (
+        "chairperson_present",
+        "member_names_or_ids",
+        "members_absent",
+        "members_present",
+        "notes",
+        "secretary_present",
+    ):
+        field = Meeting._meta.get_field(field_name)
+        if field.column not in columns:
+            schema_editor.add_field(Meeting, field)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -10,27 +32,32 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        migrations.SeparateDatabaseAndState(
+            database_operations=[
+                migrations.RunPython(add_meeting_fields_if_missing, migrations.RunPython.noop),
+            ],
+            state_operations=[
+                migrations.AddField(
             model_name='vsla_meeting',
             name='chairperson_present',
             field=models.BooleanField(blank=True, null=True),
-        ),
-        migrations.AddField(
+                ),
+                migrations.AddField(
             model_name='vsla_meeting',
             name='member_names_or_ids',
             field=models.TextField(blank=True),
-        ),
-        migrations.AddField(
+                ),
+                migrations.AddField(
             model_name='vsla_meeting',
             name='members_absent',
             field=models.PositiveIntegerField(blank=True, null=True),
-        ),
-        migrations.AddField(
+                ),
+                migrations.AddField(
             model_name='vsla_meeting',
             name='members_present',
             field=models.PositiveIntegerField(blank=True, null=True),
-        ),
-        migrations.AddField(
+                ),
+                migrations.AddField(
             model_name='vsla_meeting',
             name='notes',
             field=models.TextField(blank=True),
@@ -39,5 +66,7 @@ class Migration(migrations.Migration):
             model_name='vsla_meeting',
             name='secretary_present',
             field=models.BooleanField(blank=True, null=True),
+                ),
+            ],
         ),
     ]
