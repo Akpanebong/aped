@@ -6,6 +6,12 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def create_challenge_story_table_if_missing(apps, schema_editor):
+    Story = apps.get_model("vsla", "VSLAChallengeStory")
+    if Story._meta.db_table not in schema_editor.connection.introspection.table_names():
+        schema_editor.create_model(Story)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -14,7 +20,10 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.CreateModel(
+        migrations.SeparateDatabaseAndState(
+            database_operations=[],
+            state_operations=[
+                migrations.CreateModel(
             name='VSLAChallengeStory',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
@@ -32,5 +41,8 @@ class Migration(migrations.Migration):
             options={
                 'ordering': ['-entry_date', '-created_at'],
             },
+                ),
+            ],
         ),
+        migrations.RunPython(create_challenge_story_table_if_missing, migrations.RunPython.noop),
     ]
