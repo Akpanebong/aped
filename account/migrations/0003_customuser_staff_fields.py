@@ -32,11 +32,6 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(
             model_name="staffprofile",
-            name="staff_id",
-            field=models.CharField(blank=True, editable=False, max_length=20, null=True, unique=True),
-        ),
-        migrations.AddField(
-            model_name="staffprofile",
             name="role",
             field=models.CharField(choices=[("system_admin", "System Administrator"), ("programme_manager", "Programme Manager"), ("data_entry", "Data Entry Officer"), ("read_only", "Read Only")], default="read_only", max_length=30),
         ),
