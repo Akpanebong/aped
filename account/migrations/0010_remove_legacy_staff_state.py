@@ -7,8 +7,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.SeparateDatabaseAndState(
-            database_operations=[],
-            state_operations=[migrations.DeleteModel(name="LegacyStaffProfile")],
-        ),
+        # The legacy model has already been removed from the deployed
+        # migration state. Keep this migration as a harmless marker so those
+        # databases can advance past the earlier compatibility migration.
     ]
