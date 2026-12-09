@@ -3,23 +3,28 @@ from django.db import migrations, models
 
 def copy_staff_profiles(apps, schema_editor):
     StaffProfile = apps.get_model("account", "StaffProfile")
-    LegacyStaffProfile = apps.get_model("account", "LegacyStaffProfile")
+    try:
+        LegacyStaffProfile = apps.get_model("account", "LegacyStaffProfile")
+    except LookupError:
+        # Some deployed databases already passed the legacy-profile state.
+        # The fields added by this migration still need their normal defaults,
+        # but there is no legacy table to copy from.
+        LegacyStaffProfile = None
 
     profile_fields = ["staff_id", "role", "job_title", "department", "phone", "location"]
-    for profile in LegacyStaffProfile.objects.all():
-        try:
-            user = StaffProfile.objects.get(pk=profile.user_id)
-        except StaffProfile.DoesNotExist:
-            continue
-        for field in profile_fields:
-            if field == "staff_id":
-                # Legacy staff IDs were not guaranteed to be unique. Generate
-                # a stable value from the existing auth user primary key before
-                # the unique constraint is applied to auth_user.
-                setattr(user, field, f"APED-{user.date_joined:%y}-{user.pk:04d}")
-            else:
-                setattr(user, field, getattr(profile, field))
-        user.save(update_fields=profile_fields)
+    if LegacyStaffProfile is not None:
+        for profile in LegacyStaffProfile.objects.all():
+            try:
+                user = StaffProfile.objects.get(pk=profile.user_id)
+            except StaffProfile.DoesNotExist:
+                continue
+            for field in profile_fields:
+                if field == "staff_id":
+                    # Legacy staff IDs were not guaranteed to be unique.
+                    setattr(user, field, f"APED-{user.date_joined:%y}-{user.pk:04d}")
+                else:
+                    setattr(user, field, getattr(profile, field))
+            user.save(update_fields=profile_fields)
 
     for user in StaffProfile.objects.filter(staff_id__isnull=True):
         user.staff_id = f"APED-{user.date_joined:%y}-{user.pk:04d}"
