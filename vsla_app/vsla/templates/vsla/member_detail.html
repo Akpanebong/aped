@@ -3,5 +3,92 @@
 {% block vsla_content %}
 <div class="page-intro d-flex justify-content-between flex-wrap gap-3"><div><span class="badge text-bg-light mb-2">{{ member.member_no }}</span><h2 class="h3 fw-bold mb-1">{{ member.full_name }}</h2><p>{{ member.group.name }} · Joined {{ member.joined_on|date:"d M Y" }}</p></div><div class="d-flex gap-2"><a class="btn btn-light align-self-start" href="{% url 'vsla:savings_create' %}?member={{ member.pk }}&amp;group={{ member.group_id }}">Record savings</a><a class="btn btn-outline-light align-self-start" href="{% url 'vsla:loan_create' %}?member={{ member.pk }}&amp;group={{ member.group_id }}">New loan</a><a class="btn btn-outline-light align-self-start" href="{% url 'vsla:social_fund_create' %}?member={{ member.pk }}&amp;group={{ member.group_id }}">Social fund</a></div></div>
 <div class="row g-3 mb-3"><div class="col-md-4"><div class="metric-card"><div class="metric-label">Savings balance</div><div class="metric-value">UGX {{ member_balance|floatformat:0|intcomma }}</div></div></div><div class="col-md-4"><div class="metric-card"><div class="metric-label">Membership status</div><div class="metric-value fs-4">{{ member.get_status_display }}</div></div></div><div class="col-md-4"><div class="metric-card"><div class="metric-label">Contact</div><div class="metric-value fs-5">{{ member.phone|default:"Not recorded" }}</div></div></div></div>
-<div class="row g-3"><div class="col-xl-6"><div class="panel"><div class="section-title mb-3">Savings history</div><div class="table-responsive"><table class="table"><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Reference</th></tr></thead><tbody>{% for tx in savings %}<tr><td>{{ tx.transaction_date|date:"d M Y" }}</td><td>{{ tx.get_transaction_type_display }}</td><td>UGX {{ tx.amount|floatformat:0|intcomma }}</td><td>{{ tx.transaction_ref }}</td></tr>{% empty %}<tr><td colspan="4" class="text-muted text-center py-3">No savings history.</td></tr>{% endfor %}</tbody></table></div></div></div><div class="col-xl-6"><div class="panel"><div class="section-title mb-3">Loan history</div><div class="table-responsive"><table class="table"><thead><tr><th>Loan</th><th>Amount</th><th>Date captured</th><th>Status</th></tr></thead><tbody>{% for loan in loans %}<tr><td><a href="{% url 'vsla:loan_detail' loan.loan_no %}">{{ loan.loan_no }}</a></td><td>UGX {{ loan.requested_amount|floatformat:0|intcomma }}</td><td>{{ loan.application_date|date:"d M Y" }}</td><td><span class="status-pill status-{{ loan.status }}">{{ loan.get_status_display }}</span></td></tr>{% empty %}<tr><td colspan="4" class="text-muted text-center py-3">No loan history.</td></tr>{% endfor %}</tbody></table></div></div></div></div>
+<section class="member-history mt-3" data-member-history>
+    <div class="member-history-tabs" role="tablist" aria-label="Member history">
+        <button class="member-history-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="member-savings-history" id="member-savings-tab" data-history-tab="member-savings-history">
+            Savings history
+        </button>
+        <button class="member-history-tab" type="button" role="tab" aria-selected="false" aria-controls="member-loan-history" id="member-loans-tab" data-history-tab="member-loan-history" tabindex="-1">
+            Loan history
+        </button>
+    </div>
+
+    <div id="member-savings-history" class="panel member-history-panel" role="tabpanel" aria-labelledby="member-savings-tab">
+        <div class="section-title mb-3">Savings history</div>
+        <div class="table-responsive"><table class="table"><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Reference</th></tr></thead><tbody>{% for tx in savings %}<tr><td>{{ tx.transaction_date|date:"d M Y" }}</td><td>{{ tx.get_transaction_type_display }}</td><td>UGX {{ tx.amount|floatformat:0|intcomma }}</td><td>{{ tx.transaction_ref }}</td></tr>{% empty %}<tr><td colspan="4" class="text-muted text-center py-3">No savings history.</td></tr>{% endfor %}</tbody></table></div>
+    </div>
+
+    <div id="member-loan-history" class="panel member-history-panel" role="tabpanel" aria-labelledby="member-loans-tab" hidden>
+        <div class="section-title mb-3">Loan history</div>
+        <div class="table-responsive"><table class="table"><thead><tr><th>Loan</th><th>Amount</th><th>Date captured</th><th>Status</th></tr></thead><tbody>{% for loan in loans %}<tr><td><a href="{% url 'vsla:loan_detail' loan.loan_no %}">{{ loan.loan_no }}</a></td><td>UGX {{ loan.requested_amount|floatformat:0|intcomma }}</td><td>{{ loan.application_date|date:"d M Y" }}</td><td><span class="status-pill status-{{ loan.status }}">{{ loan.get_status_display }}</span></td></tr>{% empty %}<tr><td colspan="4" class="text-muted text-center py-3">No loan history.</td></tr>{% endfor %}</tbody></table></div>
+    </div>
+</section>
+
+<style>
+    .member-history-tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 12px;
+        border-bottom: 1px solid #dfe9e1;
+    }
+
+    .member-history-tab {
+        padding: 10px 16px;
+        color: #53665c;
+        background: transparent;
+        border: 0;
+        border-bottom: 3px solid transparent;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .member-history-tab:hover,
+    .member-history-tab:focus-visible {
+        color: #245b48;
+        background: #f5faf6;
+        outline: none;
+    }
+
+    .member-history-tab.is-active {
+        color: #173e33;
+        border-bottom-color: #245b48;
+    }
+
+    .member-history-panel[hidden] {
+        display: none;
+    }
+</style>
+
+<script>
+    (() => {
+        const history = document.querySelector('[data-member-history]');
+        if (!history) return;
+
+        const tabs = [...history.querySelectorAll('[data-history-tab]')];
+        const panels = [...history.querySelectorAll('.member-history-panel')];
+
+        const activate = (targetId, moveFocus = false) => {
+            tabs.forEach((tab) => {
+                const active = tab.dataset.historyTab === targetId;
+                tab.classList.toggle('is-active', active);
+                tab.setAttribute('aria-selected', String(active));
+                tab.tabIndex = active ? 0 : -1;
+            });
+            panels.forEach((panel) => {
+                panel.hidden = panel.id !== targetId;
+            });
+            if (moveFocus) tabs.find((tab) => tab.dataset.historyTab === targetId)?.focus();
+        };
+
+        tabs.forEach((tab, index) => {
+            tab.addEventListener('click', () => activate(tab.dataset.historyTab));
+            tab.addEventListener('keydown', (event) => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+                activate(tabs[nextIndex].dataset.historyTab, true);
+            });
+        });
+    })();
+</script>
 {% endblock %}
