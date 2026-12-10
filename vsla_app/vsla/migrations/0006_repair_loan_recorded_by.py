@@ -3,6 +3,24 @@ from django.db import migrations, models
 import django.db.models.deletion
 
 
+def add_recorded_by_if_missing(apps, schema_editor):
+    """Repair older databases without re-adding an existing column."""
+    Loan = apps.get_model("vsla", "Loan")
+    connection = schema_editor.connection
+
+    with connection.cursor() as cursor:
+        columns = {
+            column.name
+            for column in connection.introspection.get_table_description(
+                cursor, Loan._meta.db_table
+            )
+        }
+
+    field = Loan._meta.get_field("recorded_by")
+    if field.column not in columns:
+        schema_editor.add_field(Loan, field)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -13,16 +31,9 @@ class Migration(migrations.Migration):
     operations = [
         migrations.SeparateDatabaseAndState(
             database_operations=[
-                migrations.AddField(
-                    model_name="loan",
-                    name="recorded_by",
-                    field=models.ForeignKey(
-                        to=settings.AUTH_USER_MODEL,
-                        null=True,
-                        blank=True,
-                        on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="vsla_loans_recorded",
-                    ),
+                migrations.RunPython(
+                    add_recorded_by_if_missing,
+                    migrations.RunPython.noop,
                 ),
             ],
             state_operations=[],
